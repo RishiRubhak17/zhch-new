@@ -1,0 +1,534 @@
+{
+  "entities": {
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Email-keyed portal role assignment for admin, staff, and college reviewers.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "staff", "college"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "addedBy", "updatedAt"]
+    },
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "Public participant capacity, registration window status, and fee settings.",
+      "type": "object",
+      "properties": {
+        "participantsRegistered": {
+          "type": "integer"
+        },
+        "registrationOpen": {
+          "type": "boolean"
+        },
+        "capacity": {
+          "type": "integer"
+        },
+        "feePerHead": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["participantsRegistered", "registrationOpen", "capacity", "feePerHead"]
+    },
+    "EventCounters": {
+      "title": "EventCounters",
+      "description": "Protected event counters for sequential Team ID issuance and finalist count.",
+      "type": "object",
+      "properties": {
+        "nextTeamSeq": {
+          "type": "integer"
+        },
+        "finalistsCount": {
+          "type": "integer"
+        },
+        "registrationOpen": {
+          "type": "boolean"
+        },
+        "capacity": {
+          "type": "integer"
+        },
+        "feePerHead": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["nextTeamSeq", "finalistsCount", "registrationOpen", "capacity", "feePerHead"]
+    },
+    "UtrIndex": {
+      "title": "UtrIndex",
+      "description": "Create-only normalized UTR uniqueness ledger mapping a UTR to the first submitting team UID.",
+      "type": "object",
+      "properties": {
+        "utrNormalized": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 22,
+          "pattern": "^[A-Z0-9]{12,22}$"
+        },
+        "teamUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["utrNormalized", "teamUid", "createdAt"]
+    },
+    "TeamRegistration": {
+      "title": "TeamRegistration",
+      "description": "Verified team registration, payment status, staff screening decision, and sequential Team ID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "leadEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["FinTech", "Cybersecurity", "EduTech", "HealthTech", "AgriTech"]
+        },
+        "leadName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "leadPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{10}$"
+        },
+        "leadCollege": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "leadDepartment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "leadYear": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "leadCollegeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "members": {
+          "type": "array"
+        },
+        "memberCount": {
+          "type": "integer"
+        },
+        "abstract": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "utrRaw": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 32
+        },
+        "utrNormalized": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 22,
+          "pattern": "^[A-Z0-9]{12,22}$"
+        },
+        "paymentAmount": {
+          "type": "integer"
+        },
+        "declarationsAccepted": {
+          "type": "boolean"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected", "Duplicate UTR"]
+        },
+        "staffStatus": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected", "Hold"]
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "isFinalist": {
+          "type": "boolean"
+        },
+        "duplicateUtr": {
+          "type": "boolean"
+        },
+        "duplicateOfUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "paymentRejectionReason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "submissionRef": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "demo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "leadEmail",
+        "teamName",
+        "theme",
+        "leadName",
+        "leadPhone",
+        "leadCollege",
+        "leadDepartment",
+        "leadYear",
+        "leadCollegeId",
+        "members",
+        "memberCount",
+        "abstract",
+        "utrRaw",
+        "utrNormalized",
+        "paymentAmount",
+        "declarationsAccepted",
+        "paymentStatus",
+        "staffStatus",
+        "teamId",
+        "isFinalist",
+        "duplicateUtr",
+        "duplicateOfUid",
+        "rejectionReason",
+        "paymentRejectionReason",
+        "submissionRef",
+        "demo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProofDocument": {
+      "title": "ProofDocument",
+      "description": "Compressed JPEG payment receipt or member college ID stored separately for lazy loading.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["receipt", "member_id"]
+        },
+        "memberIndex": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 350000,
+          "pattern": "^data:image/jpeg;base64,[A-Za-z0-9+/=]+$"
+        },
+        "byteSize": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "teamUid", "kind", "memberIndex", "label", "mimeType", "dataUrl", "byteSize", "createdAt"]
+    },
+    "EmailQueueItem": {
+      "title": "EmailQueueItem",
+      "description": "Queued participant confirmation or decision notification email awaiting manual mailto dispatch confirmation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "to": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "body": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["Approved", "Rejected", "Hold", "Duplicate UTR"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Queued", "Dispatched"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dispatchedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dispatchedBy": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": ["id", "teamUid", "teamId", "to", "subject", "body", "eventType", "status", "createdBy", "createdAt", "dispatchedAt", "dispatchedBy"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only governance audit trail for college, staff, and admin actions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "staff", "college", "system"]
+        },
+        "teamUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fromStatus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "toStatus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "actorEmail", "actorRole", "teamUid", "teamName", "action", "field", "fromStatus", "toStatus", "reason", "createdAt"]
+    },
+    "ScheduleMilestone": {
+      "title": "ScheduleMilestone",
+      "description": "Published schedule milestone displayed publicly on the Schedule page and editable by staff/admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["registration_opens", "registration_closes", "submission_deadline", "event_venue"]
+        },
+        "order": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": ["id", "order", "title", "label", "value", "detail"]
+    },
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Read-only health probe document at test/connection.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/roles/{emailId}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Portal role allowlist keyed by lowercase email."
+    },
+    "/settings/public": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Public participant count, capacity, registrationOpen flag, and feePerHead."
+    },
+    "/settings/counters": {
+      "schema": { "$ref": "#/entities/EventCounters" },
+      "description": "Sequential Team ID sequence and finalist counter restricted to staff and admins."
+    },
+    "/utrIndex/{utrId}": {
+      "schema": { "$ref": "#/entities/UtrIndex" },
+      "description": "Create-only normalized UTR uniqueness index."
+    },
+    "/teams/{teamUid}": {
+      "schema": { "$ref": "#/entities/TeamRegistration" },
+      "description": "Team registrations keyed by lead auth UID."
+    },
+    "/proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/ProofDocument" },
+      "description": "Compressed JPEG payment receipt and member college ID proofs."
+    },
+    "/emailQueue/{emailId}": {
+      "schema": { "$ref": "#/entities/EmailQueueItem" },
+      "description": "Queued participant emails awaiting manual mailto dispatch confirmation."
+    },
+    "/auditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable append-only audit logs."
+    },
+    "/schedule/{milestoneId}": {
+      "schema": { "$ref": "#/entities/ScheduleMilestone" },
+      "description": "Publicly readable schedule milestones managed by staff and admins."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/TestConnection" },
+      "description": "Startup Firestore connection probe at test/connection."
+    }
+  }
+}

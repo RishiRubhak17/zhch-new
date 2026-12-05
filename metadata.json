@@ -1,0 +1,8 @@
+{
+  "name": "Zero Hour Hackathon 2027",
+  "description": "Official web platform for Zero Hour Hackathon 2027 — a crisis-engineering hackathon exclusively for women students, organised by Axiom Secure Crafts and Sri Vijay Vidyalaya College of Arts and Science.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,575 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES & IDENTITY HELPERS
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidProofId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 160 && id.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidUtr(utr) {
+      return utr is string && utr.size() >= 12 && utr.size() <= 22 && utr.matches('^[A-Z0-9]{12,22}$');
+    }
+
+    function callerEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email is string;
+    }
+
+    function isBootstrappedOwner() {
+      return hasVerifiedEmail() && callerEmailLower() == 'syntaxsirius13@gmail.com';
+    }
+
+    function roleDocExists() {
+      return hasVerifiedEmail() && exists(/databases/$(database)/documents/roles/$(callerEmailLower()));
+    }
+
+    function callerRole() {
+      return get(/databases/$(database)/documents/roles/$(callerEmailLower())).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() || (roleDocExists() && callerRole() == 'admin');
+    }
+
+    function isStaff() {
+      return roleDocExists() && callerRole() == 'staff';
+    }
+
+    function isCollege() {
+      return roleDocExists() && callerRole() == 'college';
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || isStaff();
+    }
+
+    function isAnyPortalRole() {
+      return isAdmin() || isStaff() || isCollege();
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS (No resource/existing/diff calls here)
+    // =========================================================================
+    function isValidMember(m) {
+      return m is map
+        && m.keys().hasAll(['name', 'college', 'collegeId', 'email'])
+        && m.keys().hasOnly(['name', 'college', 'collegeId', 'email'])
+        && m.name is string
+        && m.name.size() >= 2
+        && m.name.size() <= 80
+        && m.college is string
+        && m.college.size() >= 2
+        && m.college.size() <= 120
+        && m.collegeId is string
+        && m.collegeId.size() >= 2
+        && m.collegeId.size() <= 40
+        && m.email is string
+        && m.email.size() >= 5
+        && m.email.size() <= 160;
+    }
+
+    function isValidRole(data, emailId) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'addedBy', 'updatedAt'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.email == emailId
+        && data.role in ['admin', 'staff', 'college']
+        && data.addedBy is string
+        && data.addedBy.size() >= 5
+        && data.addedBy.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll(['participantsRegistered', 'registrationOpen', 'capacity', 'feePerHead', 'updatedAt'])
+        && data.keys().hasOnly(['participantsRegistered', 'registrationOpen', 'capacity', 'feePerHead', 'updatedAt'])
+        && data.participantsRegistered is int
+        && data.participantsRegistered >= 0
+        && data.participantsRegistered <= 500
+        && data.registrationOpen is bool
+        && data.capacity is int
+        && data.capacity >= 1
+        && data.capacity <= 500
+        && data.feePerHead is int
+        && data.feePerHead == 250
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounters(data) {
+      return data.keys().hasAll(['nextTeamSeq', 'finalistsCount', 'registrationOpen', 'capacity', 'feePerHead', 'updatedAt'])
+        && data.keys().hasOnly(['nextTeamSeq', 'finalistsCount', 'registrationOpen', 'capacity', 'feePerHead', 'updatedAt'])
+        && data.nextTeamSeq is int
+        && data.nextTeamSeq >= 1
+        && data.finalistsCount is int
+        && data.finalistsCount >= 0
+        && data.finalistsCount <= 20
+        && data.registrationOpen is bool
+        && data.capacity is int
+        && data.capacity >= 1
+        && data.capacity <= 500
+        && data.feePerHead is int
+        && data.feePerHead == 250
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUtrIndex(data, utrId) {
+      return data.keys().hasAll(['utrNormalized', 'teamUid', 'createdAt'])
+        && data.keys().hasOnly(['utrNormalized', 'teamUid', 'createdAt'])
+        && isValidUtr(data.utrNormalized)
+        && data.utrNormalized == utrId
+        && isValidId(data.teamUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeam(data, teamUid) {
+      return data.keys().hasAll([
+          'uid', 'leadEmail', 'teamName', 'theme', 'leadName', 'leadPhone',
+          'leadCollege', 'leadDepartment', 'leadYear', 'leadCollegeId',
+          'members', 'memberCount', 'abstract', 'utrRaw', 'utrNormalized',
+          'paymentAmount', 'declarationsAccepted', 'paymentStatus', 'staffStatus',
+          'teamId', 'isFinalist', 'duplicateUtr', 'duplicateOfUid',
+          'rejectionReason', 'paymentRejectionReason', 'submissionRef', 'demo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'leadEmail', 'teamName', 'theme', 'leadName', 'leadPhone',
+          'leadCollege', 'leadDepartment', 'leadYear', 'leadCollegeId',
+          'members', 'memberCount', 'abstract', 'utrRaw', 'utrNormalized',
+          'paymentAmount', 'declarationsAccepted', 'paymentStatus', 'staffStatus',
+          'teamId', 'isFinalist', 'duplicateUtr', 'duplicateOfUid',
+          'rejectionReason', 'paymentRejectionReason', 'submissionRef', 'demo',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == teamUid
+        && data.leadEmail is string
+        && data.leadEmail.size() >= 5
+        && data.leadEmail.size() <= 160
+        && data.teamName is string
+        && data.teamName.size() >= 2
+        && data.teamName.size() <= 80
+        && data.theme in ['FinTech', 'Cybersecurity', 'EduTech', 'HealthTech', 'AgriTech']
+        && data.leadName is string
+        && data.leadName.size() >= 2
+        && data.leadName.size() <= 80
+        && data.leadPhone is string
+        && data.leadPhone.size() == 10
+        && data.leadPhone.matches('^[0-9]{10}$')
+        && data.leadCollege is string
+        && data.leadCollege.size() >= 2
+        && data.leadCollege.size() <= 120
+        && data.leadDepartment is string
+        && data.leadDepartment.size() >= 2
+        && data.leadDepartment.size() <= 80
+        && data.leadYear is string
+        && data.leadYear.size() >= 1
+        && data.leadYear.size() <= 24
+        && data.leadCollegeId is string
+        && data.leadCollegeId.size() >= 2
+        && data.leadCollegeId.size() <= 40
+        && data.members is list
+        && data.members.size() >= 1
+        && data.members.size() <= 3
+        && isValidMember(data.members[0])
+        && (data.members.size() < 2 || isValidMember(data.members[1]))
+        && (data.members.size() < 3 || isValidMember(data.members[2]))
+        && data.memberCount is int
+        && data.memberCount >= 2
+        && data.memberCount <= 4
+        && data.memberCount == data.members.size() + 1
+        && data.abstract is string
+        && data.abstract.size() <= 500
+        && data.utrRaw is string
+        && data.utrRaw.size() >= 12
+        && data.utrRaw.size() <= 32
+        && isValidUtr(data.utrNormalized)
+        && data.paymentAmount is int
+        && data.paymentAmount == data.memberCount * 250
+        && data.declarationsAccepted == true
+        && data.paymentStatus in ['Pending', 'Approved', 'Rejected', 'Duplicate UTR']
+        && data.staffStatus in ['Pending', 'Approved', 'Rejected', 'Hold']
+        && (data.teamId == null || (data.teamId is string && data.teamId.size() <= 20))
+        && data.isFinalist is bool
+        && data.duplicateUtr is bool
+        && (data.duplicateOfUid == null || (data.duplicateOfUid is string && data.duplicateOfUid.size() <= 128))
+        && (data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 600))
+        && (data.paymentRejectionReason == null || (data.paymentRejectionReason is string && data.paymentRejectionReason.size() <= 600))
+        && data.submissionRef is string
+        && data.submissionRef.size() >= 4
+        && data.submissionRef.size() <= 32
+        && data.demo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProof(data, proofId) {
+      return data.keys().hasAll(['id', 'teamUid', 'kind', 'memberIndex', 'label', 'mimeType', 'dataUrl', 'byteSize', 'createdAt'])
+        && data.keys().hasOnly(['id', 'teamUid', 'kind', 'memberIndex', 'label', 'mimeType', 'dataUrl', 'byteSize', 'createdAt'])
+        && isValidProofId(data.id)
+        && data.id == proofId
+        && isValidId(data.teamUid)
+        && data.kind in ['receipt', 'member_id']
+        && data.memberIndex is int
+        && data.memberIndex >= 0
+        && data.memberIndex <= 3
+        && data.label is string
+        && data.label.size() >= 2
+        && data.label.size() <= 120
+        && data.mimeType == 'image/jpeg'
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 25
+        && data.dataUrl.size() <= 350000
+        && data.dataUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+        && data.byteSize is int
+        && data.byteSize >= 1
+        && data.byteSize <= 153600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmailQueue(data, emailId) {
+      return data.keys().hasAll(['id', 'teamUid', 'teamId', 'to', 'subject', 'body', 'eventType', 'status', 'createdBy', 'createdAt', 'dispatchedAt', 'dispatchedBy'])
+        && data.keys().hasOnly(['id', 'teamUid', 'teamId', 'to', 'subject', 'body', 'eventType', 'status', 'createdBy', 'createdAt', 'dispatchedAt', 'dispatchedBy'])
+        && isValidId(data.id)
+        && data.id == emailId
+        && isValidId(data.teamUid)
+        && (data.teamId == null || (data.teamId is string && data.teamId.size() <= 20))
+        && data.to is string
+        && data.to.size() >= 5
+        && data.to.size() <= 160
+        && data.subject is string
+        && data.subject.size() >= 3
+        && data.subject.size() <= 200
+        && data.body is string
+        && data.body.size() >= 10
+        && data.body.size() <= 4000
+        && data.eventType in ['Approved', 'Rejected', 'Hold', 'Duplicate UTR']
+        && data.status in ['Queued', 'Dispatched']
+        && data.createdBy is string
+        && data.createdBy.size() >= 5
+        && data.createdBy.size() <= 160
+        && data.createdAt is timestamp
+        && (data.dispatchedAt == null || data.dispatchedAt is timestamp)
+        && (data.dispatchedBy == null || (data.dispatchedBy is string && data.dispatchedBy.size() <= 160));
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actorEmail', 'actorRole', 'teamUid', 'teamName', 'action', 'field', 'fromStatus', 'toStatus', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorEmail', 'actorRole', 'teamUid', 'teamName', 'action', 'field', 'fromStatus', 'toStatus', 'reason', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == logId
+        && data.actorEmail is string
+        && data.actorEmail.size() >= 5
+        && data.actorEmail.size() <= 160
+        && data.actorRole in ['admin', 'staff', 'college', 'system']
+        && data.teamUid is string
+        && data.teamUid.size() >= 1
+        && data.teamUid.size() <= 128
+        && data.teamName is string
+        && data.teamName.size() >= 1
+        && data.teamName.size() <= 120
+        && data.action is string
+        && data.action.size() >= 2
+        && data.action.size() <= 80
+        && data.field is string
+        && data.field.size() >= 1
+        && data.field.size() <= 60
+        && data.fromStatus is string
+        && data.fromStatus.size() >= 1
+        && data.fromStatus.size() <= 80
+        && data.toStatus is string
+        && data.toStatus.size() >= 1
+        && data.toStatus.size() <= 80
+        && data.reason is string
+        && data.reason.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSchedule(data, milestoneId) {
+      return data.keys().hasAll(['id', 'order', 'title', 'label', 'value', 'detail'])
+        && data.keys().hasOnly(['id', 'order', 'title', 'label', 'value', 'detail', 'updatedAt', 'updatedBy'])
+        && data.id in ['registration_opens', 'registration_closes', 'submission_deadline', 'event_venue']
+        && data.id == milestoneId
+        && data.order is int
+        && data.order >= 1
+        && data.order <= 10
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.label is string
+        && data.label.size() >= 2
+        && data.label.size() <= 80
+        && data.value is string
+        && data.value.size() >= 1
+        && data.value.size() <= 160
+        && data.detail is string
+        && data.detail.size() <= 400
+        && (!('updatedAt' in data) || data.updatedAt == request.time)
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    function immutableTeamCoreUnchanged() {
+      return incoming().uid == existing().uid
+        && incoming().leadEmail == existing().leadEmail
+        && incoming().teamName == existing().teamName
+        && incoming().theme == existing().theme
+        && incoming().leadName == existing().leadName
+        && incoming().leadPhone == existing().leadPhone
+        && incoming().leadCollege == existing().leadCollege
+        && incoming().leadDepartment == existing().leadDepartment
+        && incoming().leadYear == existing().leadYear
+        && incoming().leadCollegeId == existing().leadCollegeId
+        && incoming().members == existing().members
+        && incoming().memberCount == existing().memberCount
+        && incoming().abstract == existing().abstract
+        && incoming().utrRaw == existing().utrRaw
+        && incoming().utrNormalized == existing().utrNormalized
+        && incoming().paymentAmount == existing().paymentAmount
+        && incoming().declarationsAccepted == existing().declarationsAccepted
+        && incoming().submissionRef == existing().submissionRef
+        && incoming().demo == existing().demo
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /roles/{emailId} {
+      allow get: if isValidEmailId(emailId) && hasVerifiedEmail() && (callerEmailLower() == emailId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidEmailId(emailId) && hasVerifiedEmail() && isValidRole(incoming(), emailId)
+        && incoming().updatedAt == request.time
+        && ((isBootstrappedOwner() && emailId == 'syntaxsirius13@gmail.com' && incoming().role == 'admin') || isAdmin());
+      allow update: if isValidEmailId(emailId) && isAdmin() && isValidRole(incoming(), emailId)
+        && incoming().updatedAt == request.time
+        && !(emailId == 'syntaxsirius13@gmail.com' && incoming().role != 'admin');
+      allow delete: if isValidEmailId(emailId) && isAdmin() && emailId != 'syntaxsirius13@gmail.com';
+    }
+
+    match /settings/{settingId} {
+      allow get: if (settingId == 'public') || (settingId == 'counters' && isStaffOrAdmin());
+      allow list: if false;
+
+      allow create: if isValidId(settingId) && isSignedIn() && incoming().updatedAt == request.time && (
+        (settingId == 'public' && isValidPublicSettings(incoming()) && (
+          isStaffOrAdmin() ||
+          (existsAfter(/databases/$(database)/documents/teams/$(request.auth.uid))
+            && incoming().capacity == 500
+            && incoming().feePerHead == 250
+            && incoming().registrationOpen == true
+            && incoming().participantsRegistered == getAfter(/databases/$(database)/documents/teams/$(request.auth.uid)).data.memberCount)
+        )) ||
+        (settingId == 'counters' && isValidCounters(incoming()) && isStaffOrAdmin())
+      );
+
+      allow update: if isValidId(settingId) && isSignedIn() && incoming().updatedAt == request.time && (
+        (settingId == 'public' && isValidPublicSettings(incoming()) && (
+          isStaffOrAdmin() ||
+          (!exists(/databases/$(database)/documents/teams/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/teams/$(request.auth.uid))
+            && existing().registrationOpen == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantsRegistered', 'updatedAt'])
+            && incoming().participantsRegistered == existing().participantsRegistered + getAfter(/databases/$(database)/documents/teams/$(request.auth.uid)).data.memberCount
+            && incoming().participantsRegistered <= existing().capacity)
+        )) ||
+        (settingId == 'counters' && isValidCounters(incoming()) && isStaffOrAdmin())
+      );
+
+      allow delete: if false;
+    }
+
+    match /utrIndex/{utrId} {
+      allow get: if isValidUtr(utrId) && isSignedIn();
+      allow list: if isAnyPortalRole();
+      allow create: if isValidUtr(utrId) && isSignedIn() && isValidUtrIndex(incoming(), utrId)
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().teamUid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/teams/$(request.auth.uid)))
+        );
+      allow update: if false;
+      allow delete: if isValidUtr(utrId) && isAdmin();
+    }
+
+    match /teams/{teamUid} {
+      allow get: if isValidId(teamUid) && (isOwner(teamUid) || isAnyPortalRole());
+      allow list: if isAnyPortalRole() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isValidId(teamUid) && hasVerifiedEmail() && isValidTeam(incoming(), teamUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().demo == true) ||
+          (isOwner(teamUid)
+            && incoming().demo == false
+            && incoming().leadEmail.lower() == callerEmailLower()
+            && incoming().teamId == null
+            && incoming().isFinalist == false
+            && (
+              (incoming().duplicateUtr == false
+                && incoming().duplicateOfUid == null
+                && incoming().paymentStatus == 'Pending'
+                && incoming().staffStatus == 'Pending'
+                && incoming().rejectionReason == null
+                && incoming().paymentRejectionReason == null
+                && !exists(/databases/$(database)/documents/utrIndex/$(incoming().utrNormalized))
+                && existsAfter(/databases/$(database)/documents/utrIndex/$(incoming().utrNormalized))) ||
+              (incoming().duplicateUtr == true
+                && isValidId(incoming().duplicateOfUid)
+                && incoming().duplicateOfUid != teamUid
+                && incoming().paymentStatus == 'Duplicate UTR'
+                && incoming().staffStatus == 'Hold'
+                && exists(/databases/$(database)/documents/utrIndex/$(incoming().utrNormalized))
+                && get(/databases/$(database)/documents/utrIndex/$(incoming().utrNormalized)).data.teamUid == incoming().duplicateOfUid)
+            ))
+        );
+
+      allow update: if isValidId(teamUid) && isSignedIn() && isValidTeam(incoming(), teamUid)
+        && immutableTeamCoreUnchanged()
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin full governance updates (respects payment approval gate)
+          (isAdmin() && (
+            incoming().staffStatus != 'Approved' ||
+            existing().paymentStatus == 'Approved' ||
+            incoming().paymentStatus == 'Approved'
+          )) ||
+          // Tier 2A: College Payment Verification (cannot issue teamId or approve staffStatus)
+          (isCollege()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'staffStatus', 'duplicateUtr', 'paymentRejectionReason', 'updatedAt'])
+            && incoming().teamId == existing().teamId
+            && incoming().isFinalist == existing().isFinalist
+            && incoming().rejectionReason == existing().rejectionReason
+            && (
+              (incoming().paymentStatus == 'Approved'
+                && incoming().paymentAmount == existing().memberCount * 250
+                && (incoming().staffStatus == existing().staffStatus || (existing().staffStatus == 'Hold' && existing().duplicateUtr && incoming().staffStatus == 'Pending'))) ||
+              (incoming().paymentStatus in ['Rejected', 'Duplicate UTR']
+                && incoming().paymentRejectionReason is string
+                && incoming().paymentRejectionReason.size() >= 6
+                && incoming().staffStatus in ['Pending', 'Hold'])
+            )) ||
+          // Tier 2B: ASC Staff Screening & Team ID Issuance (blocked unless paymentStatus == Approved)
+          (isStaff()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['staffStatus', 'teamId', 'isFinalist', 'rejectionReason', 'updatedAt'])
+            && incoming().paymentStatus == existing().paymentStatus
+            && incoming().duplicateUtr == existing().duplicateUtr
+            && incoming().paymentRejectionReason == existing().paymentRejectionReason
+            && (
+              (incoming().staffStatus == 'Approved'
+                && existing().paymentStatus == 'Approved'
+                && incoming().teamId is string
+                && incoming().teamId.size() >= 6) ||
+              (incoming().staffStatus in ['Rejected', 'Hold']
+                && incoming().rejectionReason is string
+                && incoming().rejectionReason.size() >= 6
+                && (!incoming().isFinalist)) ||
+              (incoming().staffStatus == existing().staffStatus
+                && incoming().teamId == existing().teamId
+                && existing().staffStatus == 'Approved')
+            )) ||
+          // Tier 3: Atomic Duplicate UTR cross-flagging during another team's registration
+          (!exists(/databases/$(database)/documents/teams/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/teams/$(request.auth.uid))
+            && exists(/databases/$(database)/documents/utrIndex/$(existing().utrNormalized))
+            && get(/databases/$(database)/documents/utrIndex/$(existing().utrNormalized)).data.teamUid == teamUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['duplicateUtr', 'duplicateOfUid', 'paymentStatus', 'staffStatus', 'updatedAt'])
+            && incoming().duplicateUtr == true
+            && incoming().duplicateOfUid == request.auth.uid
+            && incoming().paymentStatus == 'Duplicate UTR'
+            && incoming().staffStatus == 'Hold')
+        );
+
+      allow delete: if isValidId(teamUid) && isAdmin() && existing().demo == true;
+    }
+
+    match /proofs/{proofId} {
+      allow get: if isValidProofId(proofId) && ((isSignedIn() && existing().teamUid == request.auth.uid) || isAnyPortalRole());
+      allow list: if isAnyPortalRole() || (isSignedIn() && existing().teamUid == request.auth.uid);
+      allow create: if isValidProofId(proofId) && isSignedIn() && isValidProof(incoming(), proofId)
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().teamUid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/teams/$(request.auth.uid)))
+        );
+      allow update: if false;
+      allow delete: if isValidProofId(proofId) && isAdmin();
+    }
+
+    match /emailQueue/{emailId} {
+      allow get: if isValidId(emailId) && isAnyPortalRole();
+      allow list: if isAnyPortalRole();
+      allow create: if isValidId(emailId) && isAnyPortalRole() && isValidEmailQueue(incoming(), emailId)
+        && incoming().status == 'Queued'
+        && incoming().createdAt == request.time
+        && incoming().dispatchedAt == null
+        && incoming().dispatchedBy == null;
+      allow update: if isValidId(emailId) && isStaffOrAdmin() && isValidEmailQueue(incoming(), emailId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'dispatchedAt', 'dispatchedBy'])
+        && existing().status == 'Queued'
+        && incoming().status == 'Dispatched'
+        && incoming().dispatchedAt == request.time
+        && incoming().dispatchedBy is string;
+      allow delete: if isValidId(emailId) && isAdmin();
+    }
+
+    match /auditLog/{logId} {
+      allow get: if isValidId(logId) && isAnyPortalRole();
+      allow list: if isAnyPortalRole();
+      allow create: if isValidId(logId) && isAnyPortalRole() && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /schedule/{milestoneId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(milestoneId) && isStaffOrAdmin() && isValidSchedule(incoming(), milestoneId);
+      allow delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}
